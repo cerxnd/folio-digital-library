@@ -78,7 +78,41 @@ function submitGoal() {
   scene.setBooks(books); scene.reserve(N); scene.phase = 'shelf'; scene.wide = false; scene.focusZone(2.8);
   persist(); renderChrome();
 }
-
+function backupAll() {
+  const keys = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('folio-')) keys[k] = localStorage.getItem(k);
+  }
+  const blob = new Blob([JSON.stringify({ app: 'folio', exportedAt: new Date().toISOString(), keys }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `folio-yedek-${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function restoreFrom(file) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const d = JSON.parse(String(rd.result));
+      if (!d || d.app !== 'folio' || typeof d.keys !== 'object') throw new Error('bad');
+      const names = Object.keys(d.keys).filter(k => k.startsWith('folio-') && typeof d.keys[k] === 'string');
+      if (!names.length) throw new Error('empty');
+      if (!confirm('Yedek geri yüklensin mi? Şu anki verin silinmez, ayrı bir yedek anahtara kopyalanır.')) return;
+      const stamp = Date.now();
+      names.forEach(k => {
+        const cur = localStorage.getItem(k);
+        if (cur != null) localStorage.setItem(`${k}-geri-yukleme-oncesi-${stamp}`, cur);
+        localStorage.setItem(k, d.keys[k]);
+      });
+      location.reload();
+    } catch (e) { alert('Bu dosya geçerli bir Folio yedeği değil.'); }
+  };
+  rd.readAsText(file);
+}
+$('backupBtn').addEventListener('click', backupAll);
+$('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+$('restoreFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) restoreFrom(f); e.target.value = ''; });
 // ───────────────────────────── catalogue card
 let previewQ = null;
 const queuePreview = () => {
